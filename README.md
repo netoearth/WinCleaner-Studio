@@ -70,33 +70,50 @@
 
 ---
 
-## 📦 编译为 Windows 原生 .EXE 应用（两种方式）
+## 📦 编译为 Windows 原生免安装 .EXE 与 GitHub 自动发布
 
-本项目已为你全面配置好了桌面端打包所需的主进程、配置文件与一键脚本。
+本项目已内置 **GitHub Actions 自动构建发布流水线** 与 **本地免安装便携版一键打包配置**。
 
-### 方案 1：Electron 一键打包（零门槛首选，无需 Rust 或 C++ 编译器）
+### 🚀 方式 0：GitHub Actions 自动构建并发布 Release（零本地配置，推荐）
 
-> 💡 **核心优势**：只要有 Node.js 即可打包，**完全不需要安装 Rust、不需要安装几个 GB 的 Visual Studio C++ 生成工具**！
+推送到 GitHub 仓库后，自动测试与云端 Windows 构建将无缝完成：
+1. **自动触发发布**：推送任意 `v` 开头的版本标签即可自动跑完完整测试并编译发布到 GitHub Releases：
+   ```powershell
+   git tag v1.1.0
+   git push origin v1.1.0
+   ```
+2. **手动一键触发**：进入 GitHub 仓库 → **Actions** → 选择 **`Release Windows Portable & Installer`** → 点击 **Run workflow**，输入版本号即可自动构建并发布。
+3. **自动生成的 Release 产物**：
+   * 📦 **`WinCleaner-Studio-x.y.z-win-x64-Portable.exe`**：单文件免安装便携版，双击直接运行。
+   * 📁 **`WinCleaner-Studio-x.y.z-win-x64-Green.zip`**：绿色免安装压缩包，解压即用、启动最快。
+   * 💿 **`WinCleaner-Studio-x.y.z-win-x64-Setup.exe`**：标准 Windows 安装向导版。
+   * 🔐 **`SHA256SUMS.txt`**：所有产物的 SHA-256 完整性校验清单。
+
+### 方案 1：本地一键打包免安装便携版（无需 Rust 或 C++ 编译器）
+
+> 💡 **核心优势**：只要有 Node.js 即可打包，**完全不需要安装 Rust 或 Visual Studio C++ 生成工具**！
 
 #### 一键打包步骤：
 1. **方式 A（双击即打）**：
-   在项目根目录下直接双击运行 **`build-windows-exe.bat`**。
+   在项目根目录下直接双击运行 **`build-windows-exe.bat`**，直接按回车（默认选项 1 仅打免安装便携版）。
 2. **方式 B（命令行执行）**：
    ```powershell
-   # 1. 编译前端生产静态资源
+   # 1. 编译前端与内嵌生产后端
    npm run build
 
-   # 2. 安装 electron 打包依赖 (仅首次需执行)
-   npm install --save-dev electron electron-builder
+   # 2. 运行完整自动化端到端测试
+   npm run test:e2e
 
-   # 3. 一键编译为 Windows x64 原生应用
-   npx electron-builder --win --x64
+   # 3. 仅打包免安装便携版 (Portable.exe + Green.zip)
+   npm install --no-save electron@35 electron-builder@26
+   npm run build:portable
    ```
 
 #### 产物位置：
-打包完成后，可在项目下的 `dist\` 或 `dist-electron\` 目录中获取：
-* 📦 **`WinCleaner-Studio Setup 1.0.0.exe`**：标准的 Windows 安装引导向导。
-* 📁 **`win-unpacked\WinCleaner-Studio.exe`**：**免安装绿色单文件便携版**，可直接拷到任意电脑或 U 盘双击秒开！
+打包完成后，可在项目下的 `dist-electron\` 目录中获取：
+* 📦 **`WinCleaner-Studio-*-win-x64-Portable.exe`**：**单文件免安装便携版**，拷到任意电脑或 U 盘双击即开！
+* 📁 **`WinCleaner-Studio-*-win-x64-Green.zip`**：**绿色免安装解压即用版**，无需临时解压，打开更快！
+* 💿 **`WinCleaner-Studio-*-win-x64-Setup.exe`**：标准安装版（执行 `npm run build:exe` 时一同生成）。
 
 ---
 

@@ -24,7 +24,7 @@ dotenv.config();
 
 const appDir =
   typeof __dirname !== 'undefined'
-    ? __dirname.endsWith('dist')
+    ? path.basename(__dirname) === 'dist'
       ? path.resolve(__dirname, '..')
       : __dirname
     : process.cwd();

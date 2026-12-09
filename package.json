@@ -11,7 +11,9 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --outfile=dist/server.cjs --external:express --external:@google/genai --external:vite",
-    "build:exe": "npm run build && electron-builder --win",
+    "build:portable": "npm run build && electron-builder --win portable zip --x64",
+    "build:exe": "npm run build && electron-builder --win portable zip nsis --x64",
+    "test:e2e": "node scripts/e2e-test.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron server.js",
     "lint": "tsc --noEmit"
@@ -19,23 +21,49 @@
   "build": {
     "appId": "com.wincleaner.studio",
     "productName": "WinCleaner Studio",
+    "compression": "normal",
     "directories": {
       "output": "dist-electron"
     },
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "src-tauri/icons/icon.ico",
       "index.js",
       "package.json"
     ],
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "icon": "electron/icon.png"
+      "icon": "src-tauri/icons/icon.ico",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "portable": {
+      "artifactName": "WinCleaner-Studio-${version}-win-x64-Portable.${ext}"
+    },
+    "zip": {
+      "artifactName": "WinCleaner-Studio-${version}-win-x64-Green.${ext}"
     },
     "nsis": {
+      "artifactName": "WinCleaner-Studio-${version}-win-x64-Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
