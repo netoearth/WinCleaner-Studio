@@ -8,7 +8,7 @@ import {
   PackageX, 
   Zap, 
   Code2, 
-  DownloadCloud
+  Boxes
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -27,9 +27,10 @@ export const Header: React.FC<HeaderProps> = ({
   totalReclaimableBytes,
 }) => {
   const navItems = [
-    { id: 'cleaner' as ActiveTab, label: '系统清理', icon: Trash2 },
+    { id: 'cleaner' as ActiveTab, label: '深度清理', icon: Trash2 },
+    { id: 'dev_artifacts' as ActiveTab, label: '开发产物', icon: Boxes },
+    { id: 'large_files' as ActiveTab, label: '空间透视', icon: HardDrive },
     { id: 'duplicates' as ActiveTab, label: '重复查重', icon: Copy },
-    { id: 'large_files' as ActiveTab, label: '大文件透视', icon: HardDrive },
     { id: 'uninstaller' as ActiveTab, label: '软件卸载', icon: PackageX },
     { id: 'startup' as ActiveTab, label: '开机优化', icon: Zap },
     { id: 'health' as ActiveTab, label: '硬盘健康', icon: Sparkles },

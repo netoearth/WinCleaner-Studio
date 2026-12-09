@@ -1,6 +1,14 @@
-export type ActiveTab = 'cleaner' | 'duplicates' | 'large_files' | 'uninstaller' | 'startup' | 'health' | 'code_engine';
+export type ActiveTab =
+  | 'cleaner'
+  | 'dev_artifacts'
+  | 'duplicates'
+  | 'large_files'
+  | 'uninstaller'
+  | 'startup'
+  | 'health'
+  | 'code_engine';
 
-export type CleanerCategory = 'windows' | 'browser' | 'developer' | 'system';
+export type CleanerCategory = 'windows' | 'browser' | 'app' | 'developer' | 'ai_models' | 'system';
 
 export interface CleanableFile {
   id: string;
@@ -18,12 +26,75 @@ export interface CleanerRule {
   name: string;
   description: string;
   pathPattern: string;
+  paths?: string[];
   win32ApiNote: string;
-  risk: 'safe' | 'caution' | 'notice';
+  risk: 'safe' | 'notice' | 'caution';
+  rebuildable?: boolean;
+  impactNote?: string;
   sizeBytes: number;
   fileCount: number;
   selected: boolean;
   files: CleanableFile[];
+}
+
+export interface DryRunRulePreview {
+  id: string;
+  name: string;
+  risk: 'safe' | 'notice' | 'caution';
+  bytes: number;
+  files: number;
+  paths: string[];
+}
+
+export interface DryRunReport {
+  totalBytes: number;
+  totalFiles: number;
+  items: DryRunRulePreview[];
+  logs: string[];
+}
+
+export interface DevArtifactItem {
+  id: string;
+  projectName: string;
+  projectPath: string;
+  artifactType:
+    | 'node_modules'
+    | 'rust_target'
+    | 'python_venv'
+    | 'python_cache'
+    | 'frontend_build'
+    | 'java_gradle'
+    | 'dotnet_build';
+  folderName: string;
+  path: string;
+  sizeBytes: number;
+  fileCount: number;
+  lastModified: string;
+  daysStale: number;
+  rebuildCommand: string;
+  selected: boolean;
+}
+
+export interface SpaceNode {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  isDirectory: boolean;
+  fileCount: number;
+  percent: number;
+  extension?: string;
+  truncated?: boolean;
+  children?: SpaceNode[];
+}
+
+export interface ItemExplanation {
+  title: string;
+  whatIsIt: string;
+  safeToDelete: 'safe' | 'notice' | 'caution';
+  safetyVerdict: string;
+  impactAfterDelete: string;
+  rebuildable: boolean;
+  source: 'builtin' | 'ai';
 }
 
 export interface DuplicateFileItem {
@@ -150,7 +221,7 @@ export interface ScanProgressState {
 
 export interface AiCleanupSuggestion {
   id: string;
-  category: 'junk' | 'duplicates' | 'apps' | 'large_files';
+  category: 'junk' | 'duplicates' | 'apps' | 'large_files' | 'dev_artifacts';
   title: string;
   potentialBytes: number;
   priority: 'high' | 'medium' | 'low';

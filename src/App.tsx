@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { 
   ActiveTab, 
+  CleanerCategory,
   CleanerRule, 
+  DevArtifactItem,
   DuplicateGroup, 
   LargeFileItem, 
   InstalledApp, 
+  SpaceNode,
   StartupItem, 
   DriveInfo,
   DiskSmartInfo,
@@ -13,11 +16,7 @@ import {
 import { 
   INITIAL_DRIVES, 
   INITIAL_CLEANER_RULES, 
-  INITIAL_DUPLICATES, 
-  INITIAL_LARGE_FILES, 
-  INITIAL_INSTALLED_APPS, 
   INITIAL_STARTUP_ITEMS,
-  INITIAL_DISK_SMART_INFOS,
   formatBytes 
 } from './data/mockSystemData';
 import { Header } from './components/Header';
@@ -26,6 +25,8 @@ import { DiskUsageChartPanel } from './components/DiskUsageChartPanel';
 import { DiskSmartHealthPanel } from './components/DiskSmartHealthPanel';
 import { AiSmartAdvisor } from './components/AiSmartAdvisor';
 import { JunkCleaner } from './components/JunkCleaner';
+import { DevArtifactCleaner } from './components/DevArtifactCleaner';
+import { SpaceTreemapPanel } from './components/SpaceTreemapPanel';
 import { DuplicateFinder } from './components/DuplicateFinder';
 import { LargeFileAnalyzer } from './components/LargeFileAnalyzer';
 import { AppUninstaller } from './components/AppUninstaller';
@@ -35,7 +36,6 @@ import { CleaningModal } from './components/CleaningModal';
 import { 
   CheckCircle2, 
   Sparkles, 
-  Layers, 
   Terminal, 
   ShieldCheck, 
   Code2, 
@@ -43,7 +43,9 @@ import {
   Zap, 
   HardDrive,
   Copy,
-  PackageX
+  PackageX,
+  Boxes,
+  AlertTriangle
 } from 'lucide-react';
 
 export default function App() {
@@ -51,11 +53,18 @@ export default function App() {
   const [drives, setDrives] = useState<DriveInfo[]>(INITIAL_DRIVES);
   const [selectedDrive, setSelectedDrive] = useState<string>('C:');
   const [rules, setRules] = useState<CleanerRule[]>(INITIAL_CLEANER_RULES);
+  const [devArtifacts, setDevArtifacts] = useState<DevArtifactItem[]>([]);
+  const [devArtifactRoots, setDevArtifactRoots] = useState<string[]>([]);
+  const [isScanningArtifacts, setIsScanningArtifacts] = useState<boolean>(false);
+  const [spaceRoot, setSpaceRoot] = useState<SpaceNode | null>(null);
+  const [spaceScanDurationMs, setSpaceScanDurationMs] = useState<number>(0);
+  const [isScanningSpace, setIsScanningSpace] = useState<boolean>(false);
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
   const [largeFiles, setLargeFiles] = useState<LargeFileItem[]>([]);
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [startupItems, setStartupItems] = useState<StartupItem[]>(INITIAL_STARTUP_ITEMS);
   const [smartInfos, setSmartInfos] = useState<DiskSmartInfo[]>([]);
+  const [pendingDeleteLargeFile, setPendingDeleteLargeFile] = useState<LargeFileItem | null>(null);
 
   // Modals & Scan states
   const [isScanning, setIsScanning] = useState<boolean>(false);
@@ -76,12 +85,16 @@ export default function App() {
     .filter((r) => r.selected)
     .reduce((acc, r) => acc + r.sizeBytes, 0);
 
+  const devArtifactBytes = devArtifacts
+    .filter((a) => a.selected)
+    .reduce((acc, a) => acc + a.sizeBytes, 0);
+
   const duplicateWasteBytes = duplicates.reduce(
     (acc, g) => acc + g.files.filter((f) => f.selected).length * g.sizeBytes,
     0
   );
 
-  const totalReclaimableBytes = junkBytes + duplicateWasteBytes;
+  const totalReclaimableBytes = junkBytes + devArtifactBytes + duplicateWasteBytes;
 
   // Toggle single rule
   const handleToggleRule = (id: string) => {
@@ -95,30 +108,46 @@ export default function App() {
     setRules((prev) => prev.map((r) => ({ ...r, selected: select })));
   };
 
+  // Select only safe rules with reclaimable space
+  const handleSelectSafeOnly = () => {
+    setRules((prev) =>
+      prev.map((r) => ({
+        ...r,
+        selected: r.risk === 'safe' && r.sizeBytes > 0,
+      }))
+    );
+    showToast('已仅勾选「安全清理」级别的缓存规则，高风险与 AI 模型项已自动排除');
+  };
+
   // Map real junk scanner API items to CleanerRule
-  const mapRealJunkToRules = (items: any[], prevRules: CleanerRule[]): CleanerRule[] => {
+  const mapRealJunkToRules = (items: any[], prevRules: CleanerRule[], preserveSelection = false): CleanerRule[] => {
+    const validCategories = new Set<CleanerCategory>(['windows', 'browser', 'app', 'developer', 'ai_models', 'system']);
     return items.map((item: any) => {
-      const existing = prevRules.find((r) => r.id === item.id);
+      const existing = preserveSelection ? prevRules.find((r) => r.id === item.id) : undefined;
+      const cat: CleanerCategory = validCategories.has(item.category) ? item.category : 'windows';
       return {
         id: item.id,
-        category: item.category === 'browser' ? 'browser' : item.category === 'app' ? 'developer' : 'windows',
+        category: cat,
         name: item.name,
         description: item.description,
         pathPattern: item.path,
-        win32ApiNote: 'Win32 I/O + SHEmptyRecycleBinW',
+        paths: item.paths || [],
+        win32ApiNote: item.win32ApiNote || 'Win32 I/O 深度清理',
         risk: item.risk || 'safe',
+        rebuildable: item.rebuildable !== false,
+        impactNote: item.impactNote,
         sizeBytes: item.sizeBytes,
         fileCount: item.fileCount,
-        selected: existing ? existing.selected : true,
+        selected: existing ? existing.selected : Boolean(item.defaultSelected),
         files: item.sampleFiles?.map((sf: any, idx: number) => ({
           id: `${item.id}-${idx}`,
           path: sf.path,
           name: sf.name,
           sizeBytes: sf.size,
           modified: sf.modified,
-          category: item.category === 'browser' ? 'browser' : item.category === 'app' ? 'developer' : 'windows',
-          isSafe: true,
-        })) || existing?.files || [],
+          category: cat,
+          isSafe: item.risk === 'safe',
+        })) || [],
       };
     });
   };
@@ -204,8 +233,32 @@ export default function App() {
       const stRes = await fetch('/api/system/startup-items');
       if (stRes.ok) {
         const sData = await stRes.json();
-        if (sData.success && sData.items?.length) {
+        if (sData.success && sData.items) {
           setStartupItems(sData.items);
+        }
+      }
+
+      // 8. Scan developer build artifacts
+      const artRes = await fetch('/api/system/scan-dev-artifacts', { method: 'POST' });
+      if (artRes.ok) {
+        const artData = await artRes.json();
+        if (artData.success) {
+          setDevArtifacts(artData.items || []);
+          setDevArtifactRoots(artData.rootPaths || []);
+        }
+      }
+
+      // 9. Scan interactive space treemap root
+      const spaceRes = await fetch('/api/system/scan-space', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxDepth: 2 }),
+      });
+      if (spaceRes.ok) {
+        const spData = await spaceRes.json();
+        if (spData.success && spData.root) {
+          setSpaceRoot(spData.root);
+          setSpaceScanDurationMs(spData.durationMs || 0);
         }
       }
     } catch (e) {
@@ -276,57 +329,116 @@ export default function App() {
     }
   };
 
-  // Execute real junk cleaning
-  const handleCleanJunk = async () => {
-    const selectedRuleIds = rules.filter((r) => r.selected).map((r) => r.id);
-    const bytesToFree = junkBytes;
-    if (bytesToFree === 0) return;
-
-    setCleaningBytesTarget(bytesToFree);
-    setCleaningModalTitle('正在调用 Win32 原生 API 清理系统垃圾与浏览器缓存...');
-    setCleaningCustomLogs([
-      '[Win32] 获取 SeBackupPrivilege 特权令牌... 成功',
-      '[Win32] 调用 GetTempPathW 枚举用户临时文件夹 %TEMP%...',
-      '[Win32] 执行 SHFileOperationW(FO_DELETE, FOF_NOCONFIRMATION) 清理临时日志...',
-      '[Browser] 清空 Google Chrome 缓存 (Cache_Data & Code Cache)...',
-      '[Browser] 清理 Microsoft Edge 浏览器网络缓存与 GPU 渲染暂存...',
-      '[System] 停止并清理 Windows Update 补丁下载残留 (wuauserv)...',
-      '[Win32] 调用 SHEmptyRecycleBinW(NULL, NULL, SHERB_NOCONFIRMATION) 清空回收站...',
-      '[Disk] 调用 GetDiskFreeSpaceExW 刷新磁盘扇区容量映射...',
-    ]);
-    setCleaningModalOpen(true);
-
+  // Scan developer build artifacts on custom path
+  const handleScanDevArtifacts = async (targetFolder?: string) => {
+    setIsScanningArtifacts(true);
     try {
-      const res = await fetch('/api/system/clean', {
+      const res = await fetch('/api/system/scan-dev-artifacts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryIds: selectedRuleIds }),
+        body: JSON.stringify({ targetFolder }),
       });
       if (res.ok) {
-        const result = await res.json();
-        if (result.logs?.length) {
-          setCleaningCustomLogs(result.logs);
+        const data = await res.json();
+        if (data.success) {
+          setDevArtifacts(data.items || []);
+          setDevArtifactRoots(data.rootPaths || []);
+          showToast(`扫描完成：共发现 ${(data.items || []).length} 个可重建项目构建产物目录`);
         }
       }
     } catch {
-      // Fallback to local logs
+      showToast('项目构建产物扫描失败');
+    } finally {
+      setIsScanningArtifacts(false);
     }
   };
 
-  // Fast 1-click clean everything
-  const handleQuickCleanAll = async () => {
-    handleSelectAllRules(true);
-    const totalBytes = rules.reduce((acc, r) => acc + r.sizeBytes, 0);
-    const allRuleIds = rules.map((r) => r.id);
-    setCleaningBytesTarget(totalBytes);
-    setCleaningModalTitle('正在执行 Windows 一键全盘极速清理...');
+  const handleToggleDevArtifact = (id: string) => {
+    setDevArtifacts((prev) => prev.map((a) => (a.id === id ? { ...a, selected: !a.selected } : a)));
+  };
+
+  const handleSelectDevArtifactsByFilter = (ids: string[], select: boolean) => {
+    const idSet = new Set(ids);
+    setDevArtifacts((prev) => prev.map((a) => (idSet.has(a.id) ? { ...a, selected: select } : a)));
+  };
+
+  const handleCleanDevArtifacts = async (options: { paths: string[]; dryRun?: boolean; moveToRecycleBin?: boolean }) => {
+    try {
+      const res = await fetch('/api/system/clean-dev-artifacts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(options),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!options.dryRun && data.success) {
+        setCleaningBytesTarget(data.freedBytes || 0);
+        setCleaningModalTitle('正在安全清理开发者项目构建产物...');
+        setCleaningCustomLogs(data.logs || []);
+        setCleaningModalOpen(true);
+
+        const removedSet = new Set(options.paths);
+        setDevArtifacts((prev) => prev.filter((a) => !removedSet.has(a.path)));
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  };
+
+  // Interactive Space Treemap scanner & deleter
+  const handleScanSpacePath = async (targetPath?: string) => {
+    setIsScanningSpace(true);
+    try {
+      const res = await fetch('/api/system/scan-space', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetPath, maxDepth: 2 }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.root) {
+          setSpaceRoot(data.root);
+          setSpaceScanDurationMs(data.durationMs || 0);
+        }
+      }
+    } finally {
+      setIsScanningSpace(false);
+    }
+  };
+
+  const handleDeleteSpaceNode = async (node: SpaceNode): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/system/delete-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filePath: node.path, moveToRecycleBin: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(`已将 "${node.name}" (${formatBytes(node.sizeBytes)}) 安全移入回收站`);
+        await handleScanSpacePath(spaceRoot?.path);
+        return true;
+      } else {
+        showToast(data.error || '删除失败：文件可能正被占用或受系统保护');
+        return false;
+      }
+    } catch {
+      showToast('请求失败，请重试');
+      return false;
+    }
+  };
+
+  // Execute real junk cleaning
+  const handleCleanJunk = async (options?: { moveToRecycleBin?: boolean }) => {
+    const selectedRuleIds = rules.filter((r) => r.selected).map((r) => r.id);
+    const bytesToFree = junkBytes;
+    if (selectedRuleIds.length === 0) return;
+
+    setCleaningBytesTarget(bytesToFree);
+    setCleaningModalTitle('正在调用深度清理引擎安全清理选中缓存...');
     setCleaningCustomLogs([
-      '[Core] 启动 Win32 并发清理管线...',
-      '[Win32] 调用 SHEmptyRecycleBinW 清空全部逻辑驱动器回收站...',
-      '[Disk] 清除 %TEMP% 与 C:\\Windows\\Temp 临时文件...',
-      '[Browser] 清空 Chrome / Edge / Firefox 离线网页缓存...',
-      '[Crash] 移除 Minidump 及 MEMORY.DMP 系统崩溃转储...',
-      '[Disk] 驱动器容量重算完成，系统运行平稳!',
+      `[Engine] 已校验 ${selectedRuleIds.length} 项白名单规则，准备执行真实清理...`,
     ]);
     setCleaningModalOpen(true);
 
@@ -334,10 +446,17 @@ export default function App() {
       const res = await fetch('/api/system/clean', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryIds: allRuleIds }),
+        body: JSON.stringify({
+          categoryIds: selectedRuleIds,
+          dryRun: false,
+          moveToRecycleBin: Boolean(options?.moveToRecycleBin),
+        }),
       });
       if (res.ok) {
         const result = await res.json();
+        if (typeof result.freedBytes === 'number') {
+          setCleaningBytesTarget(result.freedBytes);
+        }
         if (result.logs?.length) {
           setCleaningCustomLogs(result.logs);
         }
@@ -347,35 +466,67 @@ export default function App() {
     }
   };
 
-  // Finished cleaning callback
-  const handleFinishCleaning = () => {
-    setCleaningModalOpen(false);
+  // Fast 1-click safe clean (only cleans safe rules, never touches caution/AI model rules!)
+  const handleQuickCleanAll = async () => {
+    const safeRules = rules.filter((r) => r.risk === 'safe' && r.sizeBytes > 0);
+    if (safeRules.length === 0) {
+      showToast('当前没有待清理的安全级系统/应用缓存');
+      return;
+    }
 
-    // Update rules to 0
-    setRules((prev) =>
-      prev.map((r) =>
-        r.selected
-          ? { ...r, sizeBytes: 0, fileCount: 0, files: [] }
-          : r
-      )
-    );
+    const safeIds = safeRules.map((r) => r.id);
+    const totalBytes = safeRules.reduce((acc, r) => acc + r.sizeBytes, 0);
 
-    // Update C: drive capacity
-    setDrives((prev) =>
-      prev.map((d) => {
-        if (d.letter === 'C:') {
-          const freed = Math.min(d.usedBytes, cleaningBytesTarget);
-          return {
-            ...d,
-            usedBytes: d.usedBytes - freed,
-            freeBytes: d.freeBytes + freed,
-          };
+    setRules((prev) => prev.map((r) => ({ ...r, selected: r.risk === 'safe' && r.sizeBytes > 0 })));
+    setCleaningBytesTarget(totalBytes);
+    setCleaningModalTitle('正在执行一键安全极速清理（自动跳过高风险与 AI 模型项）...');
+    setCleaningCustomLogs([
+      `[Core] 已锁定 ${safeIds.length} 项安全缓存规则，启动并发清理管线...`,
+    ]);
+    setCleaningModalOpen(true);
+
+    try {
+      const res = await fetch('/api/system/clean', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categoryIds: safeIds, dryRun: false }),
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (typeof result.freedBytes === 'number') {
+          setCleaningBytesTarget(result.freedBytes);
         }
-        return d;
-      })
-    );
+        if (result.logs?.length) {
+          setCleaningCustomLogs(result.logs);
+        }
+      }
+    } catch {
+      // Fallback
+    }
+  };
 
-    showToast(`恭喜! 成功释放 ${formatBytes(cleaningBytesTarget)} 磁盘空间!`);
+  // Finished cleaning callback -> refresh real disk & junk stats
+  const handleFinishCleaning = async () => {
+    setCleaningModalOpen(false);
+    showToast(`清理完成！本次释放约 ${formatBytes(cleaningBytesTarget)} 磁盘空间`);
+    try {
+      const [drivesRes, junkRes] = await Promise.all([
+        fetch('/api/system/drives'),
+        fetch('/api/system/scan-junk', { method: 'POST' }),
+      ]);
+      if (drivesRes.ok) {
+        const dData = await drivesRes.json();
+        if (dData.success && dData.drives?.length) setDrives(dData.drives);
+      }
+      if (junkRes.ok) {
+        const jData = await junkRes.json();
+        if (jData.success && jData.items?.length) {
+          setRules((prev) => mapRealJunkToRules(jData.items, prev, true));
+        }
+      }
+    } catch {
+      // Ignore refresh error
+    }
   };
 
   // Toggle duplicate file
@@ -468,35 +619,48 @@ export default function App() {
     );
   };
 
-  // Delete large file via real system API
-  const handleDeleteLargeFile = async (fileId: string) => {
+  // Request confirmation to delete large file via in-app modal (no window.confirm)
+  const handleDeleteLargeFile = (fileId: string) => {
     const target = largeFiles.find((f) => f.id === fileId);
     if (!target) return;
+    setPendingDeleteLargeFile(target);
+  };
 
-    if (confirm(`确定要将真实大文件 "${target.name}" (${formatBytes(target.sizeBytes)}) 安全移至 Windows 回收站吗?`)) {
-      try {
-        await fetch('/api/system/delete-file', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filePath: target.path }),
-        });
-      } catch {}
+  const confirmDeleteLargeFile = async () => {
+    if (!pendingDeleteLargeFile) return;
+    const target = pendingDeleteLargeFile;
+    setPendingDeleteLargeFile(null);
 
-      setLargeFiles((prev) => prev.filter((f) => f.id !== fileId));
-      setDrives((prev) =>
-        prev.map((d) => {
-          if (d.letter === target.drive) {
-            return {
-              ...d,
-              usedBytes: d.usedBytes - target.sizeBytes,
-              freeBytes: d.freeBytes + target.sizeBytes,
-            };
-          }
-          return d;
-        })
-      );
-      showToast(`已将 ${target.name} 安全移入回收站，释放 ${formatBytes(target.sizeBytes)}`);
+    try {
+      const res = await fetch('/api/system/delete-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filePath: target.path, moveToRecycleBin: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || '移入回收站失败：文件可能正在被占用');
+        return;
+      }
+    } catch {
+      showToast('请求失败，请重试');
+      return;
     }
+
+    setLargeFiles((prev) => prev.filter((f) => f.id !== target.id));
+    setDrives((prev) =>
+      prev.map((d) => {
+        if (d.letter === target.drive) {
+          return {
+            ...d,
+            usedBytes: Math.max(0, d.usedBytes - target.sizeBytes),
+            freeBytes: d.freeBytes + target.sizeBytes,
+          };
+        }
+        return d;
+      })
+    );
+    showToast(`已将 ${target.name} 安全移入回收站，释放 ${formatBytes(target.sizeBytes)}`);
   };
 
   // Real Uninstall App via backend Win32 process
@@ -623,15 +787,16 @@ export default function App() {
 
         {/* In-Page Primary Tab Navigation Bar */}
         <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-2 mb-6 backdrop-blur-md shadow-md">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
             {[
-              { id: 'cleaner' as ActiveTab, label: '系统垃圾清理', icon: Trash2, badge: formatBytes(junkBytes), badgeColor: 'text-amber-400 bg-amber-950/50 border-amber-800/40' },
+              { id: 'cleaner' as ActiveTab, label: '深度垃圾清理', icon: Trash2, badge: formatBytes(junkBytes), badgeColor: 'text-amber-400 bg-amber-950/50 border-amber-800/40' },
+              { id: 'dev_artifacts' as ActiveTab, label: '开发产物清理', icon: Boxes, badge: `${devArtifacts.length}项`, badgeColor: 'text-emerald-400 bg-emerald-950/50 border-emerald-800/40' },
+              { id: 'large_files' as ActiveTab, label: '空间树图透视', icon: HardDrive, badge: `${largeFiles.length}大`, badgeColor: 'text-blue-400 bg-blue-950/50 border-blue-800/40' },
               { id: 'duplicates' as ActiveTab, label: '重复文件查重', icon: Copy, badge: `${duplicates.length}组`, badgeColor: 'text-cyan-400 bg-cyan-950/50 border-cyan-800/40' },
-              { id: 'large_files' as ActiveTab, label: '大文件透视', icon: HardDrive, badge: `${largeFiles.length}个`, badgeColor: 'text-blue-400 bg-blue-950/50 border-blue-800/40' },
               { id: 'uninstaller' as ActiveTab, label: '软件深度卸载', icon: PackageX, badge: `${apps.length}款`, badgeColor: 'text-purple-400 bg-purple-950/50 border-purple-800/40' },
               { id: 'startup' as ActiveTab, label: '开机自启优化', icon: Zap, badge: `${startupItems.length}项`, badgeColor: 'text-emerald-400 bg-emerald-950/50 border-emerald-800/40' },
               { id: 'health' as ActiveTab, label: '硬盘健康检测', icon: ShieldCheck, badge: `${smartInfos.length}块`, badgeColor: 'text-teal-400 bg-teal-950/50 border-teal-800/40' },
-              { id: 'code_engine' as ActiveTab, label: 'Win32 原生内核', icon: Code2, badge: 'Rust/Py', badgeColor: 'text-slate-400 bg-slate-800/60 border-slate-700/50' },
+              { id: 'code_engine' as ActiveTab, label: '原生 EXE 部署', icon: Code2, badge: 'EXE', badgeColor: 'text-slate-400 bg-slate-800/60 border-slate-700/50' },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -641,18 +806,18 @@ export default function App() {
                   onClick={() => {
                     setActiveTab(tab.id);
                   }}
-                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-between p-2.5 sm:px-3 sm:py-2.5 rounded-xl transition-all cursor-pointer text-center sm:text-left ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:justify-between p-2.5 sm:px-2.5 sm:py-2.5 rounded-xl transition-all cursor-pointer text-center sm:text-left ${
                     isActive
                       ? 'bg-gradient-to-r from-slate-800 to-slate-800/90 border border-cyan-500/50 shadow-sm text-cyan-300 font-semibold'
                       : 'hover:bg-slate-800/40 text-slate-400 hover:text-slate-200 border border-transparent'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cyan-400' : 'text-slate-400'}`} />
                     <span className="text-xs truncate">{tab.label}</span>
                   </div>
                   {tab.badge && (
-                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border mt-1 sm:mt-0 ${tab.badgeColor}`}>
+                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border mt-1 sm:mt-0 shrink-0 ${tab.badgeColor}`}>
                       {tab.badge}
                     </span>
                   )}
@@ -689,9 +854,24 @@ export default function App() {
               rules={rules}
               onToggleRule={handleToggleRule}
               onSelectAll={handleSelectAllRules}
+              onSelectSafeOnly={handleSelectSafeOnly}
               onCleanSelected={handleCleanJunk}
               onRescan={handleRescan}
               isScanning={isScanning}
+            />
+          </div>
+        )}
+
+        {activeTab === 'dev_artifacts' && (
+          <div className="space-y-6">
+            <DevArtifactCleaner
+              items={devArtifacts}
+              scannedRoots={devArtifactRoots}
+              isScanning={isScanningArtifacts}
+              onScan={handleScanDevArtifacts}
+              onToggleItem={handleToggleDevArtifact}
+              onSelectByFilter={handleSelectDevArtifactsByFilter}
+              onCleanSelected={handleCleanDevArtifacts}
             />
           </div>
         )}
@@ -711,11 +891,14 @@ export default function App() {
 
         {activeTab === 'large_files' && (
           <div className="space-y-6">
-            {/* Visualizer on top for large files */}
-            <DiskUsageChartPanel
-              currentDrive={drives.find((d) => d.letter === selectedDrive) || drives[0]}
-              cacheBytesReclaimable={junkBytes}
-              onNavigateToCleaner={() => setActiveTab('cleaner')}
+            {/* MangoDisk-style Interactive Visual Space Treemap */}
+            <SpaceTreemapPanel
+              rootNode={spaceRoot}
+              drives={drives}
+              isScanning={isScanningSpace}
+              scanDurationMs={spaceScanDurationMs}
+              onScanPath={handleScanSpacePath}
+              onDeleteNode={handleDeleteSpaceNode}
             />
 
             <LargeFileAnalyzer
@@ -872,6 +1055,44 @@ export default function App() {
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 bg-slate-900/95 border border-cyan-500/40 text-cyan-200 text-xs font-medium rounded-xl shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200">
           <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* In-App Confirmation Modal for Large File Delete */}
+      {pendingDeleteLargeFile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">确认将大文件移入回收站？</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  该文件将被安全移入系统回收站，如需恢复可在回收站还原。
+                </p>
+              </div>
+            </div>
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-xs space-y-1">
+              <div className="text-white font-semibold truncate">{pendingDeleteLargeFile.name}</div>
+              <div className="text-[11px] text-slate-500 break-all">{pendingDeleteLargeFile.path}</div>
+              <div className="text-cyan-300 pt-1">大小: {formatBytes(pendingDeleteLargeFile.sizeBytes)}</div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                onClick={() => setPendingDeleteLargeFile(null)}
+                className="px-3.5 py-1.5 text-xs text-slate-300 bg-slate-800 hover:bg-slate-700 rounded-lg"
+              >
+                取消
+              </button>
+              <button
+                onClick={confirmDeleteLargeFile}
+                className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg"
+              >
+                确认移入回收站
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
