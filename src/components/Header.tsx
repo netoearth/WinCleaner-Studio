@@ -7,14 +7,12 @@ import {
   HardDrive, 
   PackageX, 
   Zap, 
-  Code2, 
   Boxes
 } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
-  onOpenCodeEngine: () => void;
   onQuickCleanAll: () => void;
   totalReclaimableBytes: number;
 }
@@ -22,9 +20,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
-  onOpenCodeEngine,
   onQuickCleanAll,
-  totalReclaimableBytes,
 }) => {
   const navItems = [
     { id: 'cleaner' as ActiveTab, label: '深度清理', icon: Trash2 },
@@ -34,7 +30,6 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'uninstaller' as ActiveTab, label: '软件卸载', icon: PackageX },
     { id: 'startup' as ActiveTab, label: '开机优化', icon: Zap },
     { id: 'health' as ActiveTab, label: '硬盘健康', icon: Sparkles },
-    { id: 'code_engine' as ActiveTab, label: '原生内核', icon: Code2 },
   ];
 
   return (
@@ -76,15 +71,6 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Zone 3: Primary actions */}
       <div className="flex items-center gap-2 shrink-0 order-2 md:order-3">
-        <button
-          onClick={onOpenCodeEngine}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 rounded-lg transition-colors whitespace-nowrap"
-          title="查看并下载 Python / Rust Win32 原生源码"
-        >
-          <Code2 className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="hidden sm:inline">导出原生源码</span>
-        </button>
-
         <button
           onClick={onQuickCleanAll}
           className="flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-blue-400 hover:from-cyan-300 hover:to-blue-300 rounded-lg shadow-sm shadow-cyan-500/20 transition-all whitespace-nowrap active:scale-[0.98]"

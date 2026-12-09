@@ -54,16 +54,14 @@
         }
       ],
       "icon": "src-tauri/icons/icon.ico",
-      "requestedExecutionLevel": "asInvoker"
+      "requestedExecutionLevel": "asInvoker",
+      "artifactName": "WinCleaner-Studio-${version}-win-${arch}-Green.${ext}"
     },
     "portable": {
-      "artifactName": "WinCleaner-Studio-${version}-win-x64-Portable.${ext}"
-    },
-    "zip": {
-      "artifactName": "WinCleaner-Studio-${version}-win-x64-Green.${ext}"
+      "artifactName": "WinCleaner-Studio-${version}-win-${arch}-Portable.${ext}"
     },
     "nsis": {
-      "artifactName": "WinCleaner-Studio-${version}-win-x64-Setup.${ext}",
+      "artifactName": "WinCleaner-Studio-${version}-win-${arch}-Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true

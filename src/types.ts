@@ -5,8 +5,7 @@ export type ActiveTab =
   | 'large_files'
   | 'uninstaller'
   | 'startup'
-  | 'health'
-  | 'code_engine';
+  | 'health';
 
 export type CleanerCategory = 'windows' | 'browser' | 'app' | 'developer' | 'ai_models' | 'system';
 

@@ -73,6 +73,8 @@ async function main() {
     const winTargets = (pkg.build?.win?.target || []).map((t) => (typeof t === 'string' ? t : t.target));
     assert.ok(winTargets.includes('portable'), 'Missing Electron portable target');
     assert.ok(winTargets.includes('zip'), 'Missing Electron zip (green) target');
+    assert.equal(pkg.build?.zip, undefined, 'Root-level "zip" is invalid in electron-builder 26 schema');
+    assert.ok(pkg.build?.win?.artifactName?.includes('Green'), 'win.artifactName for zip target missing');
     assert.ok(pkg.build?.portable?.artifactName?.includes('Portable'), 'Portable artifactName missing');
 
     const mainJs = fs.readFileSync(path.join(rootDir, 'electron', 'main.cjs'), 'utf8');
